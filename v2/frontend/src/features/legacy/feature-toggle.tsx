@@ -8,11 +8,11 @@ type Feature = components['schemas']['FeaturePreferenceRequest']['feature'];
 
 /** Use the account's stored setting or the server default (#677). Waiting on a preference
  *  never blocks the frame itself. Only change the display once the server confirms the save. */
-export function useFeaturePreference(feature: Feature, csrfToken: string) {
+export function useFeaturePreference(feature: Feature, csrfToken: string, available = true) {
   const client = useQueryClient();
   const options = featurePreferencesQuery();
-  const read = useQuery(options);
-  const preference = read.data?.[feature];
+  const read = useQuery({...options, enabled: available});
+  const preference = available ? read.data?.[feature] : undefined;
   const enabled = preference?.choice ?? preference?.default;
   const save = useMutation({
     mutationFn: (next: boolean) => putFeaturePreference({feature, enabled: next}, csrfToken),
@@ -25,7 +25,7 @@ export function useFeaturePreference(feature: Feature, csrfToken: string) {
     enabled,
     saving: save.isPending,
     saveFailed: save.isError,
-    readFailed: read.isError,
+    readFailed: available && read.isError,
     retry: () => { void read.refetch(); },
     toggle: () => { if (!save.isPending && enabled !== undefined) save.mutate(!enabled); },
   };
@@ -33,7 +33,8 @@ export function useFeaturePreference(feature: Feature, csrfToken: string) {
 
 /** Put this switch at the end of the frame header. The name stays fixed for assistive
  *  technology, which announces the state via aria-checked. */
-export function FeatureToggle({name, preference}: {
+export function FeatureToggle({name, preference, disabled = false}: {
+  disabled?: boolean;
   name: string;
   preference: ReturnType<typeof useFeaturePreference>;
 }) {
@@ -46,7 +47,7 @@ export function FeatureToggle({name, preference}: {
   }
   return (
     <button type="button" className="feature-toggle" role="switch" aria-label={name}
-      aria-checked={enabled} aria-disabled={saving} onClick={toggle}>
+      aria-checked={enabled} aria-disabled={saving || disabled} onClick={disabled ? undefined : toggle}>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M2 12Q12 -2 22 12Q12 26 2 12Z" />
